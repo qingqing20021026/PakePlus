@@ -137,7 +137,7 @@ const updatePPPwdHtml = (lock, winConfig, isHtml) => {
     console.log('updatePPPwdHtml success')
 }
 
-const updateInitRs = (isHtml, lock, winState, winConfig) => {
+const updateInitRs = (isHtml, lock, winState, winConfig, disableCache) => {
     console.log('updateInitRs......')
     const initRsPath = path.join(__dirname, '../src-tauri/src/utils/init.rs')
     const initRs = fs.readFileSync(initRsPath, 'utf-8')
@@ -155,6 +155,10 @@ const updateInitRs = (isHtml, lock, winState, winConfig) => {
     const newInitRs = initRs
         .replace('{"url": "index.html"}', JSON.stringify(winConfig))
         .replace('if true {', winState ? 'if true {' : 'if false {')
+        .replace(
+            'const PP_DISABLE_CACHE: bool = false;',
+            `const PP_DISABLE_CACHE: bool = ${disableCache ? 'true' : 'false'};`
+        )
     fs.writeFileSync(initRsPath, newInitRs)
     console.log('updateInitRs success')
 }
@@ -198,7 +202,7 @@ const applyFilePermission = (perms) => {
 }
 
 // 把权限/外部链接策略注入 webview 初始化脚本（custom.js）
-const injectPolicyScript = (perms, externalLink) => {
+const injectPolicyScript = (perms, externalLink, disableCache) => {
     console.log('injectPolicyScript......')
     const customPath = path.join(__dirname, '../src-tauri/data/custom.js')
     let custom = fs.readFileSync(customPath, 'utf-8')
@@ -210,7 +214,8 @@ const injectPolicyScript = (perms, externalLink) => {
   var PERM = {
     camera: ${perms.camera !== false},
     microphone: ${perms.microphone !== false},
-    notification: ${perms.notification !== false}
+    notification: ${perms.notification !== false},
+    disableCache: ${!!disableCache}
   };
   var EXT_LINK = ${JSON.stringify(externalLink || 'app')};
 
@@ -227,6 +232,20 @@ const injectPolicyScript = (perms, externalLink) => {
   // 通知：未授权时屏蔽 Notification
   if (!PERM.notification) {
     try { Object.defineProperty(window, 'Notification', { get: function () { return undefined; } }); } catch (e) {}
+  }
+
+  // 禁用缓存：fetch 请求不读不写 HTTP 缓存（启动时 Rust 侧再清空缓存目录）
+  if (PERM.disableCache) {
+    try {
+      var origFetch = window.fetch;
+      if (typeof origFetch === 'function') {
+        window.fetch = function (input, init) {
+          init = init || {};
+          init.cache = 'no-store';
+          return origFetch.call(this, input, init);
+        };
+      }
+    } catch (e) {}
   }
 
   function invokeOpen(url) {
@@ -299,6 +318,7 @@ const main = async () => {
     if (perms.storage === false || perms.photos === false) perms.fileAccess = false
     else if (perms.fileAccess === undefined) perms.fileAccess = true
     const externalLink = d.externalLink || 'app'
+    const disableCache = !!perms.disableCache
     const lock = d.lock || {}
 
     const winConfig = ppconfig.more.windows || {}
@@ -316,10 +336,10 @@ const main = async () => {
     updatePPPwdHtml(lock, winConfig, isHtml)
     updateCargoToml(name, version, author, desc, debug, single, winConfig.proxyUrl)
     updateTauriConfig(showName, version, id, tauriApi)
-    updateInitRs(isHtml, lock, state, winConfig)
+    updateInitRs(isHtml, lock, state, winConfig, disableCache)
     updateLibRs(single)
     applyFilePermission(perms)
-    injectPolicyScript(perms, externalLink)
+    injectPolicyScript(perms, externalLink, disableCache)
     setGithubEnv(name, version, pubBody)
 }
 
