@@ -294,7 +294,10 @@ const main = async () => {
         pubBody, isHtml, single, state, author,
     } = d
     const win = d.window || {}
-    const perms = d.permissions || {}
+    const perms = Object.assign({}, d.permissions || {})
+    // 兼容统一权限目录：相册 / 存储 关闭时回收文件访问权限
+    if (perms.storage === false || perms.photos === false) perms.fileAccess = false
+    else if (perms.fileAccess === undefined) perms.fileAccess = true
     const externalLink = d.externalLink || 'app'
     const lock = d.lock || {}
 
