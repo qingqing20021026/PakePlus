@@ -2,9 +2,25 @@ use serde_json::{json, Error};
 use tauri::{utils::config::WindowConfig, App, AppHandle, Manager, WindowEvent};
 use tauri_plugin_store::StoreExt;
 
+// 禁用缓存开关（由打包脚本按配置替换为 true / false）
+const PP_DISABLE_CACHE: bool = false;
+
+// 启动时清空本应用的 WebView 缓存目录（仅缓存目录，不触碰用户数据）
+fn clear_webview_cache(app: &AppHandle) {
+    use std::fs;
+    if let Ok(cache_dir) = app.path().app_cache_dir() {
+        if cache_dir.exists() {
+            let _ = fs::remove_dir_all(&cache_dir);
+        }
+    }
+}
+
 // handle something when start app
 pub async fn resolve_setup(app: &mut App) -> Result<(), Error> {
     let app_handle = app.handle();
+    if PP_DISABLE_CACHE {
+        clear_webview_cache(app_handle);
+    }
     let window_json = r#"{"url": "index.html"}"#;
     let config: WindowConfig = serde_json::from_str(window_json).unwrap();
     let window = tauri::WebviewWindowBuilder::from_config(app_handle, &config)
