@@ -8,24 +8,19 @@ const ppconfig = require('./ppconfig.json')
 const createIcon = async (inputPath, tempOutputPath, icnsOutputPath) => {
     sharp(inputPath)
         .resize({
-            // 确保图片尺寸一致
             width: 1024,
             height: 1024,
             fit: 'contain',
             background: { r: 0, g: 0, b: 0, alpha: 0 },
         })
         .composite([
-            // rx ry是圆角半径
             {
                 input: Buffer.from(
-                    `<svg>
-         <rect x="0" y="0" width="1024" height="1024" rx="250" ry="250" />
-       </svg>`
+                    `<svg><rect x="0" y="0" width="1024" height="1024" rx="250" ry="250" /></svg>`
                 ),
                 blend: 'dest-in',
             },
         ])
-        // top/bottom/left/right 是 padding
         .extend({
             top: 120,
             bottom: 120,
@@ -35,29 +30,19 @@ const createIcon = async (inputPath, tempOutputPath, icnsOutputPath) => {
         })
         .toFile(tempOutputPath)
         .then(() => {
-            console.log(
-                'Image processing complete with rounded corners and padding.'
-            )
-
-            // 读取处理后的 PNG 文件
+            console.log('Image processing complete with rounded corners and padding.')
             fs.readFile(tempOutputPath, (err, data) => {
                 if (err) {
                     console.error('Error reading processed PNG file:', err)
                     return
                 }
-
-                // 转换 PNG 到 ICNS 格式
                 const icnsBuffer = png2icons.createICNS(data, 1, 0)
                 if (icnsBuffer) {
                     fs.writeFile(icnsOutputPath, icnsBuffer, (writeErr) => {
                         if (writeErr) {
                             console.error('Error writing ICNS file:', writeErr)
                         } else {
-                            console.log(
-                                'ICNS file created successfully:',
-                                icnsOutputPath
-                            )
-                            // 删除临时文件
+                            console.log('ICNS file created successfully:', icnsOutputPath)
                             fs.remove(tempOutputPath)
                         }
                     })
@@ -71,39 +56,22 @@ const createIcon = async (inputPath, tempOutputPath, icnsOutputPath) => {
         })
 }
 
-// update build.yml
 const updateBuildYml = () => {
     console.log('updateBuildYml in pakeplus......')
 }
 
-// 是否为字母数字
 const isAlphanumeric = (showName) => {
     const regex = /^[a-zA-Z0-9]+$/
     return regex.test(showName)
 }
 
-// update Cargo.toml
-const updateCargoToml = async (
-    name,
-    version,
-    author,
-    desc,
-    debug,
-    single,
-    proxyUrl
-) => {
+const updateCargoToml = async (name, version, author, desc, debug, single, proxyUrl) => {
     console.log('updateCargoToml......')
     const cargoTomlPath = path.join(__dirname, '../src-tauri/Cargo.toml')
     const cargoToml = fs.readFileSync(cargoTomlPath, 'utf-8')
-    // update feature
     let features = '"protocol-asset"'
-    if (debug) {
-        features += ', "devtools"'
-    }
-    if (proxyUrl) {
-        features += ', "macos-proxy"'
-    }
-    // 更新 name, version, desc, debug, single
+    if (debug) features += ', "devtools"'
+    if (proxyUrl) features += ', "macos-proxy"'
     let newCargoToml = cargoToml
         .replace('PakePlus', name)
         .replace('0.0.1', version)
@@ -119,22 +87,19 @@ const updateCargoToml = async (
     fs.writeFileSync(cargoTomlPath, newCargoToml)
     console.log('updateCargoToml success')
 }
-// update tauri.conf.json
+
 const updateTauriConfig = (showName, version, id, tauriApi) => {
     console.log('updateTauriConfig......')
     const tauriConfigPath = path.join(__dirname, '../src-tauri/tauri.conf.json')
     const tauriConfig = fs.readFileSync(tauriConfigPath, 'utf-8')
     const ascii = isAlphanumeric(showName)
-    // 更新 showName, version, id, tauriApi
     const newTauriConfig = tauriConfig
         .replace('PakePlus', showName)
         .replace('0.0.1', version)
         .replace('com.pakeplus.web', id)
         .replace(
             '"targets": "all"',
-            ascii
-                ? '"targets": "all"'
-                : '"targets": ["deb", "appimage", "nsis", "app", "dmg"]'
+            ascii ? '"targets": "all"' : '"targets": ["deb", "appimage", "nsis", "app", "dmg"]'
         )
         .replace(
             '"withGlobalTauri": true',
@@ -144,49 +109,42 @@ const updateTauriConfig = (showName, version, id, tauriApi) => {
     console.log('updateTauriConfig success')
 }
 
-// update pppwd.html
-const updatePPPwdHtml = (
-    startMethod,
-    startPwd,
-    pwdTitle,
-    pwdBtn,
-    pwdPlace,
-    pwdTip,
-    pwdError,
-    pwdStyle,
-    pwdTheme,
-    winConfig,
-    isHtml
-) => {
+// 密码锁页面：根据锁模式/密码/标题等替换占位符
+const updatePPPwdHtml = (lock, winConfig, isHtml) => {
     console.log('updatePPPwdHtml......')
     const indexHtmlPath = path.join(__dirname, '../src/pppwd.html')
-    const indexHtml = fs.readFileSync(indexHtmlPath, 'utf-8')
+    let indexHtml = fs.readFileSync(indexHtmlPath, 'utf-8')
     const targetUrl = isHtml ? './index.html' : winConfig.url
-    const newIndexHtml = indexHtml
-        .replaceAll('startMethod', startMethod)
-        .replaceAll('startPwd', startPwd || '123456')
-        .replaceAll('pwdTitle', pwdTitle || '请输入密码')
-        .replaceAll('pwdBtn', pwdBtn || '确定')
-        .replaceAll('pwdPlace', pwdPlace)
-        .replaceAll('pwdTip', pwdTip)
-        .replaceAll('pwdError', pwdError)
-        .replaceAll('pwdStyle', pwdStyle || 'flat')
-        .replaceAll('pwdTheme', pwdTheme || 'dark')
-        .replaceAll('https://pakeplus.com/', targetUrl)
-    fs.writeFileSync(indexHtmlPath, newIndexHtml)
+    const mode = lock && lock.enabled ? lock.mode : 'none'
+    const hours = Number(lock && lock.hours) || 4
+
+    const repl = (placeholder, value) => {
+        indexHtml = indexHtml.split(placeholder).join(value == null ? '' : String(value))
+    }
+    repl('__LOCK_MODE__', mode)
+    repl('__LOCK_HOURS__', hours)
+    repl('__TARGET_URL__', targetUrl)
+    repl('__PWD__', lock && lock.password ? lock.password : '123456')
+    repl('__TITLE__', (lock && lock.title) || '请输入密码')
+    repl('__BTN__', (lock && lock.btn) || '确定')
+    repl('__PLACE__', (lock && lock.place) || '请输入密码')
+    repl('__TIP__', (lock && lock.tip) || '')
+    repl('__ERROR__', (lock && lock.error) || '密码错误')
+    repl('__STYLE__', (lock && lock.style) || 'flat')
+    repl('__THEME__', (lock && lock.theme) || 'dark')
+
+    fs.writeFileSync(indexHtmlPath, indexHtml)
     console.log('updatePPPwdHtml success')
 }
 
-// update init.rs
-const updateInitRs = (isHtml, startMethod, winState, winConfig) => {
+const updateInitRs = (isHtml, lock, winState, winConfig) => {
     console.log('updateInitRs......')
     const initRsPath = path.join(__dirname, '../src-tauri/src/utils/init.rs')
     const initRs = fs.readFileSync(initRsPath, 'utf-8')
     winConfig.label = 'main'
     winConfig.visible = false
-    if (startMethod === 'password') {
-        winConfig.url = 'pppwd.html'
-    } else if (startMethod === 'oncePwd') {
+    const lockEnabled = !!(lock && lock.enabled && lock.mode !== 'none')
+    if (lockEnabled) {
         winConfig.url = 'pppwd.html'
     } else if (isHtml) {
         winConfig.url = 'index.html'
@@ -194,7 +152,6 @@ const updateInitRs = (isHtml, startMethod, winState, winConfig) => {
         console.log('use winConfig url')
     }
     console.log('update init.rs winConfig', winConfig)
-    // 更新 init.rs
     const newInitRs = initRs
         .replace('{"url": "index.html"}', JSON.stringify(winConfig))
         .replace('if true {', winState ? 'if true {' : 'if false {')
@@ -202,7 +159,6 @@ const updateInitRs = (isHtml, startMethod, winState, winConfig) => {
     console.log('updateInitRs success')
 }
 
-// update lib.rs
 const updateLibRs = (single) => {
     console.log('updateLibRs......')
     if (!single) {
@@ -223,7 +179,93 @@ const updateLibRs = (single) => {
     console.log('updateLibRs success')
 }
 
-// set github env
+// 权限：文件访问开关 -> 调整 capabilities 里的 fs 作用域
+const applyFilePermission = (perms) => {
+    console.log('applyFilePermission......')
+    const capPath = path.join(__dirname, '../src-tauri/capabilities/default.json')
+    const cap = JSON.parse(fs.readFileSync(capPath, 'utf-8'))
+    const allowAll = perms.fileAccess !== false
+    cap.permissions = cap.permissions.map((item) => {
+        if (typeof item === 'object' && item && item.identifier === 'fs:scope') {
+            item.allow = allowAll
+                ? [{ path: '**/*' }, { path: 'asset://localhost/**' }]
+                : [{ path: 'asset://localhost/**' }]
+        }
+        return item
+    })
+    fs.writeFileSync(capPath, JSON.stringify(cap, null, 4))
+    console.log('applyFilePermission success, fileAccess =', allowAll)
+}
+
+// 把权限/外部链接策略注入 webview 初始化脚本（custom.js）
+const injectPolicyScript = (perms, externalLink) => {
+    console.log('injectPolicyScript......')
+    const customPath = path.join(__dirname, '../src-tauri/data/custom.js')
+    let custom = fs.readFileSync(customPath, 'utf-8')
+    const start = '/* PP-POLICY-START */'
+    const end = '/* PP-POLICY-END */'
+    const before = custom.split(start)[0] || custom
+    const block = `${start}
+(function () {
+  var PERM = {
+    camera: ${perms.camera !== false},
+    microphone: ${perms.microphone !== false},
+    notification: ${perms.notification !== false}
+  };
+  var EXT_LINK = ${JSON.stringify(externalLink || 'app')};
+
+  // 摄像头 / 麦克风：未授权时拦截取流
+  if (!PERM.camera || !PERM.microphone) {
+    try {
+      if (navigator.mediaDevices) {
+        navigator.mediaDevices.getUserMedia = function () {
+          return Promise.reject(new Error('Permission denied'));
+        };
+      }
+    } catch (e) {}
+  }
+  // 通知：未授权时屏蔽 Notification
+  if (!PERM.notification) {
+    try { Object.defineProperty(window, 'Notification', { get: function () { return undefined; } }); } catch (e) {}
+  }
+
+  function invokeOpen(url) {
+    try {
+      if (window.__TAURI__ && window.__TAURI__.core && window.__TAURI__.core.invoke) {
+        window.__TAURI__.core.invoke('open_url', { url: url });
+        return;
+      }
+    } catch (e) {}
+    var a = document.createElement('a');
+    a.href = url;
+    a.target = '_blank';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  }
+
+  function handleExternal(e) {
+    var a = e.target.closest ? e.target.closest('a') : null;
+    if (!a || !a.href) return;
+    var baseBlank = document.querySelector('head base[target="_blank"]');
+    if (a.target === '_blank' || baseBlank) {
+      e.preventDefault();
+      if (EXT_LINK === 'browser') invokeOpen(a.href);
+      else location.href = a.href;
+    }
+  }
+
+  window.open = function (url) {
+    if (EXT_LINK === 'browser') invokeOpen(url);
+    else location.href = url;
+  };
+  document.addEventListener('click', handleExternal, { capture: true });
+})();
+${end}`
+    fs.writeFileSync(customPath, before.trimEnd() + '\n' + block + '\n')
+    console.log('injectPolicyScript success, externalLink =', externalLink)
+}
+
 const setGithubEnv = (name, version, pubBody) => {
     console.log('setGithubEnv......')
     const envPath = process.env.GITHUB_ENV
@@ -232,18 +274,11 @@ const setGithubEnv = (name, version, pubBody) => {
         return
     }
     try {
-        const entries = {
-            NAME: name,
-            VERSION: version,
-            PUBBODY: pubBody,
-        }
+        const entries = { NAME: name, VERSION: version, PUBBODY: pubBody }
         for (const [key, value] of Object.entries(entries)) {
-            if (value !== undefined) {
-                fs.appendFileSync(envPath, `${key}=${value}\n`)
-            }
+            if (value !== undefined) fs.appendFileSync(envPath, `${key}=${value}\n`)
         }
         console.log('✅ Environment variables written to GITHUB_ENV')
-        // 查看env 变量
         console.log(fs.readFileSync(envPath, 'utf-8'))
     } catch (err) {
         console.error('❌ Failed to parse config or write to GITHUB_ENV:', err)
@@ -251,80 +286,40 @@ const setGithubEnv = (name, version, pubBody) => {
     console.log('setGithubEnv success')
 }
 
-// 初始化项目环境
 const main = async () => {
+    const d = ppconfig.desktop || {}
     const {
-        iconPath,
-        tempPath,
-        icnsPath,
-        name,
-        version,
-        desc,
-        debug,
-        showName,
-        id,
-        tauriApi,
-        pubBody,
-        isHtml,
-        single,
-        state,
-        author,
-        startMethod,
-        startPwd,
-        pwdTitle,
-        pwdBtn,
-        pwdPlace,
-        pwdTip,
-        pwdError,
-        pwdStyle,
-        pwdTheme,
-    } = ppconfig.desktop
-    // get windows config
-    const winConfig = ppconfig.more.windows
+        iconPath, tempPath, icnsPath,
+        name, version, desc, debug, showName, id, tauriApi,
+        pubBody, isHtml, single, state, author,
+    } = d
+    const win = d.window || {}
+    const perms = d.permissions || {}
+    const externalLink = d.externalLink || 'app'
+    const lock = d.lock || {}
+
+    const winConfig = ppconfig.more.windows || {}
+    // 窗口尺寸 / 是否可缩放
+    if (win.width) winConfig.width = Number(win.width) || winConfig.width
+    if (win.height) winConfig.height = Number(win.height) || winConfig.height
+    if (typeof win.resizable === 'boolean') winConfig.resizable = win.resizable
+
     console.log('iconPath, tempPath, icnsPath', iconPath, tempPath, icnsPath)
-    // 输入 PNG 文件路径
     const inputPath = path.join(__dirname, iconPath)
-    // 临时输出带圆角和 padding 的 PNG 文件路径
     const tempOutputPath = path.join(__dirname, tempPath)
-    // 输出 ICNS 文件路径
     const icnsOutputPath = path.join(__dirname, icnsPath)
-    // 创建 icon
+
     await createIcon(inputPath, tempOutputPath, icnsOutputPath)
-    // 更新 index.html
-    updatePPPwdHtml(
-        startMethod,
-        startPwd,
-        pwdTitle,
-        pwdBtn,
-        pwdPlace,
-        pwdTip,
-        pwdError,
-        pwdStyle,
-        pwdTheme,
-        winConfig,
-        isHtml
-    )
-    // 更新 cargo.toml
-    updateCargoToml(
-        name,
-        version,
-        author,
-        desc,
-        debug,
-        single,
-        winConfig.proxyUrl
-    )
-    // 更新 tauri.conf.json
+    updatePPPwdHtml(lock, winConfig, isHtml)
+    updateCargoToml(name, version, author, desc, debug, single, winConfig.proxyUrl)
     updateTauriConfig(showName, version, id, tauriApi)
-    // 更新 init.rs
-    updateInitRs(isHtml, startMethod, state, winConfig)
-    // 更新 lib.rs
+    updateInitRs(isHtml, lock, state, winConfig)
     updateLibRs(single)
-    // set github env
+    applyFilePermission(perms)
+    injectPolicyScript(perms, externalLink)
     setGithubEnv(name, version, pubBody)
 }
 
-// run main
 ;(async () => {
     try {
         console.log('🚀 worker start')
