@@ -309,9 +309,11 @@ const main = async () => {
     const d = ppconfig.desktop || {}
     const {
         iconPath, tempPath, icnsPath,
-        name, version, desc, debug, showName, id, tauriApi,
+        name, version: cfgVersion, desc, debug, showName, id, tauriApi,
         pubBody, isHtml, single, state, author,
     } = d
+    // 版本号为空时兜底，避免 tauri 打包失败
+    const version = String(cfgVersion || '').trim() || '1.0.0'
     const win = d.window || {}
     const perms = Object.assign({}, d.permissions || {})
     // 兼容统一权限目录：相册 / 存储 关闭时回收文件访问权限
