@@ -194,7 +194,7 @@
     "desktop": {
         "name": "museai",
         "showName": "muse",
-        "version": "",
+        "version": "1.0.0",
         "id": "com.muae.app",
         "desc": "打包仅限个人使用，请勿传播或商业用途，否则后果自负",
         "webUrl": "https://muse.ai/",
